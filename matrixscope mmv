@@ -1,62 +1,118 @@
+-- MMV / MM2 Full Visual Matrixscope (Inventory + Equip + Win Screen)
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Nhập MeshId & TextureId của Matrix Scope vào đây
-local MATRIX_MESH_ID = "rbxassetid://YOUR_MESH_ID_HERE" 
-local MATRIX_TEXTURE_ID = "rbxassetid://YOUR_TEXTURE_ID_HERE"
+-- Cấu hình thông tin Matrix Scope
+local GUN_NAME = "Matrixscope"
+local MATRIX_MESH_ID = "rbxassetid://YOUR_MESH_ID_HERE"      -- Dán Mesh ID vào đây
+local MATRIX_TEXTURE_ID = "rbxassetid://YOUR_TEXTURE_ID_HERE"  -- Dán Texture ID vào đây
+local MATRIX_ICON_ID = "rbxassetid://YOUR_ICON_ID_HERE"        -- Dán Image ID icon trong kho vào đây
 
-local function applyMatrixVisual(character)
-    character.ChildAdded:Connect(function(child)
-        if child:IsA("Tool") and child.Name ~= "Knife" then
-            task.wait(0.05)
-            
-            -- Ẩn tất cảPart gốc của cây súng
-            for _, part in pairs(child:GetDescendants()) do
-                if part:IsA("BasePart") or part:IsA("MeshPart") then
-                    part.Transparent = 1
-                elseif part:IsA("Decal") or part:IsA("Texture") then
-                    part.Transparency = 1
+-- 1. FAKE ITEM TRONG KHO ĐỒ (INVENTORY) & DATABASE GAME
+local function fakeDatabaseAndInventory()
+    pcall(function()
+        -- Mod Database vật phẩm chung
+        for _, v in pairs(ReplicatedStorage:GetDescendants()) do
+            if v:IsA("ModuleScript") and (v.Name == "Database" or v.Name == "Weapons") then
+                local db = require(v)
+                if db and type(db) == "table" and not db[GUN_NAME] then
+                    db[GUN_NAME] = {
+                        ItemType = "Gun",
+                        Rarity = "Godly",
+                        MeshId = MATRIX_MESH_ID,
+                        TextureId = MATRIX_TEXTURE_ID,
+                        Image = MATRIX_ICON_ID
+                    }
                 end
             end
+        end
 
-            -- Tìm cánh tay cầm súng
-            local rightArm = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-            if rightArm and not rightArm:FindFirstChild("MatrixScopeFake") then
+        -- Mod Client Data của người chơi (Thêm vào kho)
+        local ClientData = ReplicatedStorage:FindFirstChild("ClientData") or ReplicatedStorage:FindFirstChild("PlayerData")
+        if ClientData and ClientData:IsA("ModuleScript") then
+            local data = require(ClientData)
+            if data and data.MyData and data.MyData.Weapons then
+                data.MyData.Weapons.Guns = data.MyData.Weapons.Guns or {}
+                data.MyData.Weapons.Guns[GUN_NAME] = 1 -- Cho bạn sở hữu 1 khẩu
                 
-                -- Tạo Part ảo làm súng Matrix Scope
-                local fakeGun = Instance.new("Part")
-                fakeGun.Name = "MatrixScopeFake"
-                fakeGun.Size = Vector3.new(1, 1, 1)
-                fakeGun.CanCollide = false
-                fakeGun.Massless = true
-                
-                local mesh = Instance.new("SpecialMesh")
-                mesh.MeshId = MATRIX_MESH_ID
-                mesh.TextureId = MATRIX_TEXTURE_ID
-                mesh.Scale = Vector3.new(1, 1, 1) -- Chỉnh độ to nhỏ nếu cần
-                mesh.Parent = fakeGun
-
-                -- Hàn (Weld) súng ảo vào tay người chơi
-                local weld = Instance.new("Weld")
-                weld.Part0 = rightArm
-                weld.Part1 = fakeGun
-                weld.C0 = CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- Tùy chỉnh vị trí cầm súng
-                weld.Parent = fakeGun
-                
-                fakeGun.Parent = rightArm
-                
-                -- Xóa súng ảo khi cất súng gốc vào túi
-                child.Unequipped:Connect(function()
-                    if fakeGun then fakeGun:Destroy() end
-                end)
+                -- Đặt luôn làm súng đang Equipped (Trang bị)
+                data.MyData.Equipped = data.MyData.Equipped or {}
+                data.MyData.Equipped.Gun = GUN_NAME
             end
         end
     end)
 end
 
--- Chạy tự động khi spawn nhân vật
-if LocalPlayer.Character then
-    applyMatrixVisual(LocalPlayer.Character)
+-- 2. CAN THIỆP BẢNG WIN SCREEN (LỪA BẢNG TỔNG KẾT VICTORY)
+local function hookWinScreen()
+    PlayerGui.DescendantAdded:Connect(function(descendant)
+        -- Quét các khung hiển thị súng trên Bảng Win / Victory UI
+        if descendant:IsA("ImageLabel") or descendant:IsA("ImageButton") then
+            task.wait(0.1)
+            -- Nếu UI đang load Icon của súng thường hoặc khung thông số thắng
+            local parentName = descendant.Parent and descendant.Parent.Name or ""
+            if parentName:find("Gun") or parentName:find("Victory") or parentName:find("Win") or descendant.Name == "GunIcon" then
+                descendant.Image = MATRIX_ICON_ID
+            end
+        elseif descendant:IsA("TextLabel") then
+            if descendant.Text == "Default Gun" or descendant.Text == "Gun" then
+                descendant.Text = GUN_NAME
+            end
+        end
+    end)
 end
 
-LocalPlayer.CharacterAdded:Connect(applyMatrixVisual)
+-- 3. ĐỔI MÔ HÌNH SÚNG KHI CẦM BẮN (GIỮ NGUYÊN CODE BẮN THẬT TỪ SERVER)
+local function applyGunVisual(tool)
+    if tool:IsA("Tool") and tool.Name ~= "Knife" then
+        task.wait(0.05)
+        
+        -- Ẩn phần súng gốc
+        for _, part in pairs(tool:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("MeshPart") then
+                part.Transparency = 1
+                part.LocalTransparencyModifier = 1
+            elseif part:IsA("Decal") or part:IsA("Texture") then
+                part.Transparency = 1
+            end
+        end
+
+        -- Gắn Mesh Matrix Scope đè lên tay cầm
+        local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part")
+        if handle and not handle:FindFirstChild("MatrixVisual") then
+            local fakePart = Instance.new("Part")
+            fakePart.Name = "MatrixVisual"
+            fakePart.Size = Vector3.new(1, 1, 1)
+            fakePart.CanCollide = false
+            
+            local mesh = Instance.new("SpecialMesh")
+            mesh.MeshType = Enum.MeshType.FileMesh
+            mesh.MeshId = MATRIX_MESH_ID
+            mesh.TextureId = MATRIX_TEXTURE_ID
+            mesh.Scale = Vector3.new(1, 1, 1)
+            mesh.Parent = fakePart
+            
+            local weld = Instance.new("Weld")
+            weld.Part0 = handle
+            weld.Part1 = fakePart
+            weld.Parent = fakePart
+            
+            fakePart.Parent = handle
+        end
+    end
+end
+
+-- KÍCH HOẠT SCRIPT
+fakeDatabaseAndInventory()
+hookWinScreen()
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    fakeDatabaseAndInventory()
+    char.ChildAdded:Connect(applyGunVisual)
+end)
+
+if LocalPlayer.Character then
+    LocalPlayer.Character.ChildAdded:Connect(applyGunVisual)
+end
