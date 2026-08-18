@@ -1,36 +1,45 @@
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 
--- Thay ID Mesh & Texture của Matrix Scope vào đây (nếu bạn có ID riêng)
+-- Nhập ID Mesh & Texture chuẩn của Matrix Scope vào đây
 local MATRIX_MESH_ID = "rbxassetid://YOUR_MESH_ID_HERE" 
 local MATRIX_TEXTURE_ID = "rbxassetid://YOUR_TEXTURE_ID_HERE"
 
-local function applyMatrixSkin(tool)
-    -- Kiểm tra nếu vật phẩm cầm trên tay là súng
-    if tool:IsA("Tool") and (tool.Name == "Gun" or tool:FindFirstChild("Handle")) then
-        local handle = tool:FindFirstChild("Handle")
+local function applyVisualSkin(tool)
+    -- Tự động lọc: chỉ xử lý nếu không phải Knife và có thành phần đạn/tay cầm
+    if tool:IsA("Tool") and tool.Name ~= "Knife" then
+        task.wait(0.1) -- Đợi game load xong cấu trúc Tool
+        
+        -- Ẩn tất cảPart/Mesh gốc của súng nhưng KHÔNG xóa (để giữ logic bắn)
+        for _, v in pairs(tool:GetDescendants()) do
+            if v:IsA("BasePart") or v:IsA("MeshPart") then
+                v.LocalTransparencyModifier = 1
+            elseif v:IsA("Decal") or v:IsA("Texture") then
+                v.Transparency = 1
+            end
+        end
+
+        -- Tìm part chính để gắn Visual Mesh
+        local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part") or tool:FindFirstChildOfClass("MeshPart")
+        
         if handle then
-            -- Ẩn mô hình súng mặc định
-            handle.Transparent = 1
-            
-            -- Gắn skin Matrix Scope đè lên vị trí tay cầm
-            if not handle:FindFirstChild("VisualMatrixScope") then
+            if not handle:FindFirstChild("MatrixScopeVisual") then
                 local fakeMesh = Instance.new("SpecialMesh")
-                fakeMesh.Name = "VisualMatrixScope"
+                fakeMesh.Name = "MatrixScopeVisual"
                 fakeMesh.MeshType = Enum.MeshType.FileMesh
                 fakeMesh.MeshId = MATRIX_MESH_ID
                 fakeMesh.TextureId = MATRIX_TEXTURE_ID
-                fakeMesh.Scale = Vector3.new(1, 1, 1) -- Chỉnh kích thước to/nhỏ tại đây
+                fakeMesh.Scale = Vector3.new(1, 1, 1) -- Tùy chỉnh tỉ lệ nếu cần
                 fakeMesh.Parent = handle
             end
         end
     end
 end
 
--- Lắng nghe sự kiện người chơi cầm súng ra tay
+-- Tự động chạy khi bạn cầm súng ra tay
 local function setupCharacter(char)
     char.ChildAdded:Connect(function(child)
-        applyMatrixSkin(child)
+        applyVisualSkin(child)
     end)
 end
 
