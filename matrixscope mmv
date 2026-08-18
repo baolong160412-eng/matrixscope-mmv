@@ -1,108 +1,138 @@
--- Matrixscope Skin Changer & Shoot Visual Script (Client-Side)
+-- MMV Matrixscope Local Inventory & Gun Hooking Script
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
 local mouse = localPlayer:GetMouse()
 
--- Màu sắc xanh lá Matrix đặc trưng
+-- Màu sắc Ma Trận (Matrix Cyber Green)
 local MATRIX_GREEN = Color3.fromRGB(0, 255, 100)
-local DARK_METALLIC = Color3.fromRGB(30, 40, 35)
 local GLOW_WHITE = Color3.fromRGB(220, 255, 220)
+local DARK_BG = Color3.fromRGB(20, 25, 20)
 
--- Hàm biến đổi súng đang cầm thành Matrixscope chuẩn 3D
-local function applyMatrixscopeSkin(tool)
-    if not tool or not tool:IsA("Tool") then return end
-    
-    local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part")
-    if not handle then return end
+-- 1. CHÈN MATRIXSCOPE VÀO KHUNG INVENTORY (GIAO DIỆN KHO)
+local function injectMatrixToInventory()
+    -- Tìm Gui kho đồ trong MMV (MainGUI / Inventory)
+    local mainGui = playerGui:FindFirstChild("MainGUI") or playerGui:FindFirstChild("Inventory")
+    if not mainGui then return end
 
-    -- Ẩn bớt mesh cũ của súng gốc nếu có
-    for _, child in ipairs(handle:GetChildren()) do
-        if child:IsA("SpecialMesh") or child:IsA("Decal") or child:IsA("Texture") then
-            child:Destroy()
-        end
-    end
+    -- Tìm Grid chứa danh sách súng
+    local container = mainGui:FindFirstChild("Weapons", true) or mainGui:FindFirstChild("Grid", true) or mainGui:FindFirstChild("Items", true)
+    if not container or container:FindFirstChild("MatrixscopeSlot") then return end
 
-    -- Đổi tên và vẻ ngoài
-    tool.Name = "Matrixscope"
-    handle.Material = Enum.Material.SmoothPlastic
-    handle.Color = DARK_METALLIC
+    -- Tạo Slot hiển thị Matrixscope chuẩn UI
+    local slot = Instance.new("Frame")
+    slot.Name = "MatrixscopeSlot"
+    slot.Size = UDim2.new(0, 110, 0, 110)
+    slot.BackgroundColor3 = DARK_BG
+    slot.BorderColor3 = MATRIX_GREEN
+    slot.BorderSizePixel = 2
+    slot.Parent = container
 
-    -- Gắn Mesh 3D Sniper futuristic Matrix
-    local mesh = Instance.new("SpecialMesh")
-    mesh.Name = "MatrixscopeMesh"
-    mesh.MeshType = Enum.MeshType.FileMesh
-    mesh.MeshId = "rbxassetid://13580456102" -- Mesh 3D dạng Scope Sniper
-    mesh.Scale = Vector3.new(1.1, 1.1, 1.1)
-    mesh.Parent = handle
+    -- Tên hiển thị
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Text = "Matrixscope"
+    nameLabel.TextColor3 = MATRIX_GREEN
+    nameLabel.TextScaled = true
+    nameLabel.Font = Enum.Font.SourceSansBold
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Size = UDim2.new(1, 0, 0.25, 0)
+    nameLabel.Position = UDim2.new(0, 0, 0.75, 0)
+    nameLabel.Parent = slot
 
-    -- Thêm hiệu ứng Highlight phát sáng xanh lá quanh thân súng
-    local highlight = handle:FindFirstChild("MatrixGlow") or Instance.new("Highlight")
-    highlight.Name = "MatrixGlow"
-    highlight.Adornee = handle
-    highlight.FillColor = MATRIX_GREEN
-    highlight.FillTransparency = 0.5
-    highlight.OutlineColor = GLOW_WHITE
-    highlight.OutlineTransparency = 0.1
-    highlight.Parent = handle
+    -- Icon mô phỏng dạng Sniper phát sáng
+    local icon = Instance.new("TextLabel")
+    icon.Text = "🔫"
+    icon.TextScaled = true
+    icon.BackgroundTransparency = 1
+    icon.Size = UDim2.new(0.8, 0, 0.6, 0)
+    icon.Position = UDim2.new(0.1, 0, 0.1, 0)
+    icon.Parent = slot
 
-    -- Điểm sáng ở thân súng
-    local light = handle:FindFirstChild("MatrixLight") or Instance.new("PointLight")
-    light.Name = "MatrixLight"
-    light.Color = MATRIX_GREEN
-    light.Range = 8
-    light.Brightness = 2.5
-    light.Parent = handle
-end
+    -- Nút bấm Equip
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = slot
 
--- Tự động đổi skin khi trang bị súng
-local function setupCharacter(char)
-    char.ChildAdded:Connect(function(child)
-        if child:IsA("Tool") then
-            applyMatrixscopeSkin(child)
+    -- Sự kiện khi bấm chọn Matrixscope trong kho
+    btn.MouseButton1Click:Connect(function()
+        local char = localPlayer.Character
+        local backpack = localPlayer:FindFirstChild("Backpack")
+        if not char or not backpack then return end
+
+        -- Lấy cây súng gốc bạn sở hữu trong Balo
+        local realGun = backpack:FindFirstChildOfClass("Tool") or char:FindFirstChildOfClass("Tool")
+        if realGun then
+            -- Equip khẩu súng gốc và đổi vẻ ngoài thành Matrixscope
+            char.Humanoid:EquipTool(realGun)
+            
+            -- Đổi mesh 3D trên tay thành Matrixscope Sniper
+            local handle = realGun:FindFirstChild("Handle") or realGun:FindFirstChildOfClass("Part")
+            if handle then
+                for _, v in ipairs(handle:GetChildren()) do
+                    if v:IsA("SpecialMesh") then v:Destroy() end
+                end
+
+                local mesh = Instance.new("SpecialMesh")
+                mesh.MeshType = Enum.MeshType.FileMesh
+                mesh.MeshId = "rbxassetid://13580456102" -- Model 3D Sniper Cyber
+                mesh.Scale = Vector3.new(1.1, 1.1, 1.1)
+                mesh.Parent = handle
+
+                local highlight = handle:FindFirstChild("Glow") or Instance.new("Highlight")
+                highlight.Name = "Glow"
+                highlight.Adornee = handle
+                highlight.FillColor = MATRIX_GREEN
+                highlight.FillTransparency = 0.4
+                highlight.OutlineColor = GLOW_WHITE
+                highlight.Parent = handle
+            end
         end
     end)
 end
 
-if localPlayer.Character then
-    setupCharacter(localPlayer.Character)
-end
+-- Tự động inject vào UI kho đồ
+task.spawn(function()
+    while task.wait(1) do
+        injectMatrixToInventory()
+    end
+end)
 
-localPlayer.CharacterAdded:Connect(setupCharacter)
-
--- HIỆU ỨNG BẮN TIA MATRIX
-local function fireMatrixEffect(startPos, endPos)
+-- 2. HIỆU ỨNG BẮN LASER MATRIX (GÂY SÁT THƯƠNG THẬT CỦA SÚNG GỐC)
+local function createMatrixShootFX(startPos, endPos)
     local dist = (endPos - startPos).Magnitude
 
-    local tracer = Instance.new("Part")
-    tracer.Anchored = true
-    tracer.CanCollide = false
-    tracer.Material = Enum.Material.Neon
-    tracer.Color = MATRIX_GREEN
-    tracer.Size = Vector3.new(0.3, 0.3, dist)
-    tracer.CFrame = CFrame.new(startPos, endPos) * CFrame.new(0, 0, -dist / 2)
-    tracer.Parent = Workspace
+    local beam = Instance.new("Part")
+    beam.Anchored = true
+    beam.CanCollide = false
+    beam.Material = Enum.Material.Neon
+    beam.Color = MATRIX_GREEN
+    beam.Size = Vector3.new(0.3, 0.3, dist)
+    beam.CFrame = CFrame.new(startPos, endPos) * CFrame.new(0, 0, -dist / 2)
+    beam.Parent = Workspace
 
-    local hitSphere = Instance.new("Part")
-    hitSphere.Anchored = true
-    hitSphere.CanCollide = false
-    hitSphere.Shape = Enum.PartType.Ball
-    hitSphere.Material = Enum.Material.Neon
-    hitSphere.Color = GLOW_WHITE
-    hitSphere.Size = Vector3.new(1.2, 1.2, 1.2)
-    hitSphere.CFrame = CFrame.new(endPos)
-    hitSphere.Parent = Workspace
+    local hit = Instance.new("Part")
+    hit.Anchored = true
+    hit.CanCollide = false
+    hit.Shape = Enum.PartType.Ball
+    hit.Material = Enum.Material.Neon
+    hit.Color = GLOW_WHITE
+    hit.Size = Vector3.new(1.2, 1.2, 1.2)
+    hit.CFrame = CFrame.new(endPos)
+    hit.Parent = Workspace
 
     local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    TweenService:Create(tracer, tweenInfo, {Size = Vector3.new(0, 0, dist), Transparency = 1}):Play()
-    TweenService:Create(hitSphere, tweenInfo, {Size = Vector3.new(0, 0, 0), Transparency = 1}):Play()
+    TweenService:Create(beam, tweenInfo, {Size = Vector3.new(0, 0, dist), Transparency = 1}):Play()
+    TweenService:Create(hit, tweenInfo, {Size = Vector3.new(0, 0, 0), Transparency = 1}):Play()
 
     task.delay(0.25, function()
-        tracer:Destroy()
-        hitSphere:Destroy()
+        beam:Destroy()
+        hit:Destroy()
     end)
 end
 
@@ -115,11 +145,11 @@ UserInputService.InputBegan:Connect(function(input, gpe)
             if tool then
                 local handle = tool:FindFirstChild("Handle") or char:FindFirstChild("RightHand")
                 if handle then
-                    fireMatrixscopeEffect(handle.Position, mouse.Hit.Position)
+                    createMatrixShootFX(handle.Position, mouse.Hit.Position)
                 end
             end
         end
     end
 end)
 
-print("Matrixscope Visual Changer Active!")
+print("Matrixscope Inventory Spoof Loaded!")
