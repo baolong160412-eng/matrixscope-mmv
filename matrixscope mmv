@@ -1,91 +1,125 @@
--- Matrixscope Backpack Tool & Shoot Effect Script
+-- Matrixscope Skin Changer & Shoot Visual Script (Client-Side)
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
-local backpack = localPlayer:WaitForChild("Backpack")
 local mouse = localPlayer:GetMouse()
 
--- Màu sắc ma trận
-local MATRIX_COLOR = Color3.fromRGB(0, 255, 120)
-local CORE_COLOR = Color3.fromRGB(220, 255, 220)
+-- Màu sắc xanh lá Matrix đặc trưng
+local MATRIX_GREEN = Color3.fromRGB(0, 255, 100)
+local DARK_METALLIC = Color3.fromRGB(30, 40, 35)
+local GLOW_WHITE = Color3.fromRGB(220, 255, 220)
 
--- 1. TẠO TÙY CHỈNH TOOL MATRIXSCOPE VÀO BACKPACK
-local matrixTool = Instance.new("Tool")
-matrixTool.Name = "Matrixscope"
-matrixTool.RequiresHandle = true
-matrixTool.CanBeDropped = false
+-- Hàm biến đổi súng đang cầm thành Matrixscope chuẩn 3D
+local function applyMatrixscopeSkin(tool)
+    if not tool or not tool:IsA("Tool") then return end
+    
+    local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part")
+    if not handle then return end
 
--- Tạo Tay cầm (Handle) cho Súng
-local handle = Instance.new("Part")
-handle.Name = "Handle"
-handle.Size = Vector3.new(0.5, 1.2, 3.5)
-handle.Material = Enum.Material.Neon
-handle.Color = MATRIX_COLOR
-handle.Transparency = 0.2
-handle.Parent = matrixTool
+    -- Ẩn bớt mesh cũ của súng gốc nếu có
+    for _, child in ipairs(handle:GetChildren()) do
+        if child:IsA("SpecialMesh") or child:IsA("Decal") or child:IsA("Texture") then
+            child:Destroy()
+        end
+    end
 
--- Tạo thêm chi tiết lõi phát sáng cho súng Matrixscope
-local core = Instance.new("Part")
-core.Name = "Core"
-core.Size = Vector3.new(0.3, 0.8, 2.5)
-core.Material = Enum.Material.Neon
-core.Color = CORE_COLOR
-core.CanCollide = false
-core.Parent = matrixTool
+    -- Đổi tên và vẻ ngoài
+    tool.Name = "Matrixscope"
+    handle.Material = Enum.Material.SmoothPlastic
+    handle.Color = DARK_METALLIC
 
-local weld = Instance.new("WeldConstraint")
-weld.Part0 = handle
-weld.Part1 = core
-weld.Parent = handle
-core.CFrame = handle.CFrame
+    -- Gắn Mesh 3D Sniper futuristic Matrix
+    local mesh = Instance.new("SpecialMesh")
+    mesh.Name = "MatrixscopeMesh"
+    mesh.MeshType = Enum.MeshType.FileMesh
+    mesh.MeshId = "rbxassetid://13580456102" -- Mesh 3D dạng Scope Sniper
+    mesh.Scale = Vector3.new(1.1, 1.1, 1.1)
+    mesh.Parent = handle
 
--- Đưa Tool vào kho đồ
-matrixTool.Parent = backpack
+    -- Thêm hiệu ứng Highlight phát sáng xanh lá quanh thân súng
+    local highlight = handle:FindFirstChild("MatrixGlow") or Instance.new("Highlight")
+    highlight.Name = "MatrixGlow"
+    highlight.Adornee = handle
+    highlight.FillColor = MATRIX_GREEN
+    highlight.FillTransparency = 0.5
+    highlight.OutlineColor = GLOW_WHITE
+    highlight.OutlineTransparency = 0.1
+    highlight.Parent = handle
 
--- 2. HÀM TẠO HIỆU ỨNG BẮN LASER
-local function fireEffect(startPos, targetPos)
-    local distance = (targetPos - startPos).Magnitude
+    -- Điểm sáng ở thân súng
+    local light = handle:FindFirstChild("MatrixLight") or Instance.new("PointLight")
+    light.Name = "MatrixLight"
+    light.Color = MATRIX_GREEN
+    light.Range = 8
+    light.Brightness = 2.5
+    light.Parent = handle
+end
 
-    -- Tia đạn Laser Matrix
-    local beam = Instance.new("Part")
-    beam.Anchored = true
-    beam.CanCollide = false
-    beam.Material = Enum.Material.Neon
-    beam.Color = MATRIX_COLOR
-    beam.Size = Vector3.new(0.3, 0.3, distance)
-    beam.CFrame = CFrame.new(startPos, targetPos) * CFrame.new(0, 0, -distance / 2)
-    beam.Parent = Workspace
+-- Tự động đổi skin khi trang bị súng
+local function setupCharacter(char)
+    char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then
+            applyMatrixscopeSkin(child)
+        end
+    end)
+end
 
-    -- Vòng nổ năng lượng tại điểm trúng
+if localPlayer.Character then
+    setupCharacter(localPlayer.Character)
+end
+
+localPlayer.CharacterAdded:Connect(setupCharacter)
+
+-- HIỆU ỨNG BẮN TIA MATRIX
+local function fireMatrixEffect(startPos, endPos)
+    local dist = (endPos - startPos).Magnitude
+
+    local tracer = Instance.new("Part")
+    tracer.Anchored = true
+    tracer.CanCollide = false
+    tracer.Material = Enum.Material.Neon
+    tracer.Color = MATRIX_GREEN
+    tracer.Size = Vector3.new(0.3, 0.3, dist)
+    tracer.CFrame = CFrame.new(startPos, endPos) * CFrame.new(0, 0, -dist / 2)
+    tracer.Parent = Workspace
+
     local hitSphere = Instance.new("Part")
     hitSphere.Anchored = true
     hitSphere.CanCollide = false
     hitSphere.Shape = Enum.PartType.Ball
     hitSphere.Material = Enum.Material.Neon
-    hitSphere.Color = MATRIX_COLOR
+    hitSphere.Color = GLOW_WHITE
     hitSphere.Size = Vector3.new(1.2, 1.2, 1.2)
-    hitSphere.CFrame = CFrame.new(targetPos)
+    hitSphere.CFrame = CFrame.new(endPos)
     hitSphere.Parent = Workspace
 
-    -- Mờ dần & biến mất
     local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    TweenService:Create(beam, tweenInfo, {Size = Vector3.new(0, 0, distance), Transparency = 1}):Play()
+    TweenService:Create(tracer, tweenInfo, {Size = Vector3.new(0, 0, dist), Transparency = 1}):Play()
     TweenService:Create(hitSphere, tweenInfo, {Size = Vector3.new(0, 0, 0), Transparency = 1}):Play()
 
     task.delay(0.25, function()
-        beam:Destroy()
+        tracer:Destroy()
         hitSphere:Destroy()
     end)
 end
 
--- 3. XỬ LÝ SỰ KIỆN BẮN KHI ĐANG CẦM MATRIXSCOPE
-matrixTool.Activated:Connect(function()
-    local startPos = handle.Position
-    local targetPos = mouse.Hit.Position
-    fireEffect(startPos, targetPos)
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local char = localPlayer.Character
+        if char then
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then
+                local handle = tool:FindFirstChild("Handle") or char:FindFirstChild("RightHand")
+                if handle then
+                    fireMatrixscopeEffect(handle.Position, mouse.Hit.Position)
+                end
+            end
+        end
+    end
 end)
 
-print("Đã thêm Matrixscope vào Kho Vũ Khí (Backpack)!")
+print("Matrixscope Visual Changer Active!")
