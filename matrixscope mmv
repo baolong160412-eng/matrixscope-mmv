@@ -1,91 +1,91 @@
--- Matrixscope Visual Script for MMV (Client-Side)
+-- Matrixscope Backpack Tool & Shoot Effect Script
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
+local backpack = localPlayer:WaitForChild("Backpack")
 local mouse = localPlayer:GetMouse()
 
--- Bảng màu Matrix Cyber
-local MATRIX_GREEN = Color3.fromRGB(0, 255, 100)
-local DARK_GREEN = Color3.fromRGB(0, 150, 50)
-local WHITE_GLOW = Color3.fromRGB(220, 255, 220)
+-- Màu sắc ma trận
+local MATRIX_COLOR = Color3.fromRGB(0, 255, 120)
+local CORE_COLOR = Color3.fromRGB(220, 255, 220)
 
--- 1. HIỆU ỨNG BẮN TIA MATRIX
-local function fireMatrixscopeEffect(startPos, endPos)
-    local distance = (endPos - startPos).Magnitude
+-- 1. TẠO TÙY CHỈNH TOOL MATRIXSCOPE VÀO BACKPACK
+local matrixTool = Instance.new("Tool")
+matrixTool.Name = "Matrixscope"
+matrixTool.RequiresHandle = true
+matrixTool.CanBeDropped = false
 
-    -- Tia đạn Laser sáng xanh
+-- Tạo Tay cầm (Handle) cho Súng
+local handle = Instance.new("Part")
+handle.Name = "Handle"
+handle.Size = Vector3.new(0.5, 1.2, 3.5)
+handle.Material = Enum.Material.Neon
+handle.Color = MATRIX_COLOR
+handle.Transparency = 0.2
+handle.Parent = matrixTool
+
+-- Tạo thêm chi tiết lõi phát sáng cho súng Matrixscope
+local core = Instance.new("Part")
+core.Name = "Core"
+core.Size = Vector3.new(0.3, 0.8, 2.5)
+core.Material = Enum.Material.Neon
+core.Color = CORE_COLOR
+core.CanCollide = false
+core.Parent = matrixTool
+
+local weld = Instance.new("WeldConstraint")
+weld.Part0 = handle
+weld.Part1 = core
+weld.Parent = handle
+core.CFrame = handle.CFrame
+
+-- Đưa Tool vào kho đồ
+matrixTool.Parent = backpack
+
+-- 2. HÀM TẠO HIỆU ỨNG BẮN LASER
+local function fireEffect(startPos, targetPos)
+    local distance = (targetPos - startPos).Magnitude
+
+    -- Tia đạn Laser Matrix
     local beam = Instance.new("Part")
     beam.Anchored = true
     beam.CanCollide = false
     beam.Material = Enum.Material.Neon
-    beam.Color = MATRIX_GREEN
+    beam.Color = MATRIX_COLOR
     beam.Size = Vector3.new(0.3, 0.3, distance)
-    beam.CFrame = CFrame.new(startPos, endPos) * CFrame.new(0, 0, -distance / 2)
+    beam.CFrame = CFrame.new(startPos, targetPos) * CFrame.new(0, 0, -distance / 2)
     beam.Parent = Workspace
 
-    -- Lõi laser màu trắng sáng ở giữa
-    local coreBeam = Instance.new("Part")
-    coreBeam.Anchored = true
-    coreBeam.CanCollide = false
-    coreBeam.Material = Enum.Material.Neon
-    coreBeam.Color = WHITE_GLOW
-    coreBeam.Size = Vector3.new(0.1, 0.1, distance)
-    coreBeam.CFrame = beam.CFrame
-    coreBeam.Parent = Workspace
-
-    -- Điểm nổ/chạm ma trận (Matrix Hit FX)
+    -- Vòng nổ năng lượng tại điểm trúng
     local hitSphere = Instance.new("Part")
     hitSphere.Anchored = true
     hitSphere.CanCollide = false
     hitSphere.Shape = Enum.PartType.Ball
     hitSphere.Material = Enum.Material.Neon
-    hitSphere.Color = MATRIX_GREEN
+    hitSphere.Color = MATRIX_COLOR
     hitSphere.Size = Vector3.new(1.2, 1.2, 1.2)
-    hitSphere.CFrame = CFrame.new(endPos)
+    hitSphere.CFrame = CFrame.new(targetPos)
     hitSphere.Parent = Workspace
 
-    -- Tạo vệt hạt Matrix văng ra khi trúng mục tiêu
-    local attachment = Instance.new("Attachment", hitSphere)
-    local particles = Instance.new("ParticleEmitter", attachment)
-    particles.Texture = "rbxassetid://243098098"
-    particles.Color = ColorSequence.new(MATRIX_GREEN, DARK_GREEN)
-    particles.Size = NumberSequence.new(0.4, 0)
-    particles.Lifetime = NumberRange.new(0.2, 0.5)
-    particles.Speed = NumberRange.new(10, 25)
-    particles:Emit(30)
-
-    -- Hiệu ứng mờ dần và biến mất cực nhanh
+    -- Mờ dần & biến mất
     local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
     TweenService:Create(beam, tweenInfo, {Size = Vector3.new(0, 0, distance), Transparency = 1}):Play()
-    TweenService:Create(coreBeam, tweenInfo, {Size = Vector3.new(0, 0, distance), Transparency = 1}):Play()
     TweenService:Create(hitSphere, tweenInfo, {Size = Vector3.new(0, 0, 0), Transparency = 1}):Play()
 
     task.delay(0.25, function()
         beam:Destroy()
-        coreBeam:Destroy()
         hitSphere:Destroy()
     end)
 end
 
--- 2. LẮNG NGHE SỰ KIỆN BẮN
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
-
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        local character = localPlayer.Character
-        if not character then return end
-
-        local tool = character:FindFirstChildOfClass("Tool")
-        if tool then
-            local muzzle = tool:FindFirstChild("Handle") or character:FindFirstChild("RightHand")
-            if muzzle then
-                fireMatrixscopeEffect(muzzle.Position, mouse.Hit.Position)
-            end
-        end
-    end
+-- 3. XỬ LÝ SỰ KIỆN BẮN KHI ĐANG CẦM MATRIXSCOPE
+matrixTool.Activated:Connect(function()
+    local startPos = handle.Position
+    local targetPos = mouse.Hit.Position
+    fireEffect(startPos, targetPos)
 end)
 
-print("Matrixscope MMV Visual Loaded!")
+print("Đã thêm Matrixscope vào Kho Vũ Khí (Backpack)!")
