@@ -1,0 +1,91 @@
+-- Matrixscope Visual Script for MMV (Client-Side)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local mouse = localPlayer:GetMouse()
+
+-- Bảng màu Matrix Cyber
+local MATRIX_GREEN = Color3.fromRGB(0, 255, 100)
+local DARK_GREEN = Color3.fromRGB(0, 150, 50)
+local WHITE_GLOW = Color3.fromRGB(220, 255, 220)
+
+-- 1. HIỆU ỨNG BẮN TIA MATRIX
+local function fireMatrixscopeEffect(startPos, endPos)
+    local distance = (endPos - startPos).Magnitude
+
+    -- Tia đạn Laser sáng xanh
+    local beam = Instance.new("Part")
+    beam.Anchored = true
+    beam.CanCollide = false
+    beam.Material = Enum.Material.Neon
+    beam.Color = MATRIX_GREEN
+    beam.Size = Vector3.new(0.3, 0.3, distance)
+    beam.CFrame = CFrame.new(startPos, endPos) * CFrame.new(0, 0, -distance / 2)
+    beam.Parent = Workspace
+
+    -- Lõi laser màu trắng sáng ở giữa
+    local coreBeam = Instance.new("Part")
+    coreBeam.Anchored = true
+    coreBeam.CanCollide = false
+    coreBeam.Material = Enum.Material.Neon
+    coreBeam.Color = WHITE_GLOW
+    coreBeam.Size = Vector3.new(0.1, 0.1, distance)
+    coreBeam.CFrame = beam.CFrame
+    coreBeam.Parent = Workspace
+
+    -- Điểm nổ/chạm ma trận (Matrix Hit FX)
+    local hitSphere = Instance.new("Part")
+    hitSphere.Anchored = true
+    hitSphere.CanCollide = false
+    hitSphere.Shape = Enum.PartType.Ball
+    hitSphere.Material = Enum.Material.Neon
+    hitSphere.Color = MATRIX_GREEN
+    hitSphere.Size = Vector3.new(1.2, 1.2, 1.2)
+    hitSphere.CFrame = CFrame.new(endPos)
+    hitSphere.Parent = Workspace
+
+    -- Tạo vệt hạt Matrix văng ra khi trúng mục tiêu
+    local attachment = Instance.new("Attachment", hitSphere)
+    local particles = Instance.new("ParticleEmitter", attachment)
+    particles.Texture = "rbxassetid://243098098"
+    particles.Color = ColorSequence.new(MATRIX_GREEN, DARK_GREEN)
+    particles.Size = NumberSequence.new(0.4, 0)
+    particles.Lifetime = NumberRange.new(0.2, 0.5)
+    particles.Speed = NumberRange.new(10, 25)
+    particles:Emit(30)
+
+    -- Hiệu ứng mờ dần và biến mất cực nhanh
+    local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    TweenService:Create(beam, tweenInfo, {Size = Vector3.new(0, 0, distance), Transparency = 1}):Play()
+    TweenService:Create(coreBeam, tweenInfo, {Size = Vector3.new(0, 0, distance), Transparency = 1}):Play()
+    TweenService:Create(hitSphere, tweenInfo, {Size = Vector3.new(0, 0, 0), Transparency = 1}):Play()
+
+    task.delay(0.25, function()
+        beam:Destroy()
+        coreBeam:Destroy()
+        hitSphere:Destroy()
+    end)
+end
+
+-- 2. LẮNG NGHE SỰ KIỆN BẮN
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local character = localPlayer.Character
+        if not character then return end
+
+        local tool = character:FindFirstChildOfClass("Tool")
+        if tool then
+            local muzzle = tool:FindFirstChild("Handle") or character:FindFirstChild("RightHand")
+            if muzzle then
+                fireMatrixscopeEffect(muzzle.Position, mouse.Hit.Position)
+            end
+        end
+    end
+end)
+
+print("Matrixscope MMV Visual Loaded!")
