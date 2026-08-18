@@ -1,50 +1,62 @@
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 
--- Nhập ID Mesh & Texture chuẩn của Matrix Scope vào đây
+-- Nhập MeshId & TextureId của Matrix Scope vào đây
 local MATRIX_MESH_ID = "rbxassetid://YOUR_MESH_ID_HERE" 
 local MATRIX_TEXTURE_ID = "rbxassetid://YOUR_TEXTURE_ID_HERE"
 
-local function applyVisualSkin(tool)
-    -- Tự động lọc: chỉ xử lý nếu không phải Knife và có thành phần đạn/tay cầm
-    if tool:IsA("Tool") and tool.Name ~= "Knife" then
-        task.wait(0.1) -- Đợi game load xong cấu trúc Tool
-        
-        -- Ẩn tất cảPart/Mesh gốc của súng nhưng KHÔNG xóa (để giữ logic bắn)
-        for _, v in pairs(tool:GetDescendants()) do
-            if v:IsA("BasePart") or v:IsA("MeshPart") then
-                v.LocalTransparencyModifier = 1
-            elseif v:IsA("Decal") or v:IsA("Texture") then
-                v.Transparency = 1
+local function applyMatrixVisual(character)
+    character.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") and child.Name ~= "Knife" then
+            task.wait(0.05)
+            
+            -- Ẩn tất cảPart gốc của cây súng
+            for _, part in pairs(child:GetDescendants()) do
+                if part:IsA("BasePart") or part:IsA("MeshPart") then
+                    part.Transparent = 1
+                elseif part:IsA("Decal") or part:IsA("Texture") then
+                    part.Transparency = 1
+                end
+            end
+
+            -- Tìm cánh tay cầm súng
+            local rightArm = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+            if rightArm and not rightArm:FindFirstChild("MatrixScopeFake") then
+                
+                -- Tạo Part ảo làm súng Matrix Scope
+                local fakeGun = Instance.new("Part")
+                fakeGun.Name = "MatrixScopeFake"
+                fakeGun.Size = Vector3.new(1, 1, 1)
+                fakeGun.CanCollide = false
+                fakeGun.Massless = true
+                
+                local mesh = Instance.new("SpecialMesh")
+                mesh.MeshId = MATRIX_MESH_ID
+                mesh.TextureId = MATRIX_TEXTURE_ID
+                mesh.Scale = Vector3.new(1, 1, 1) -- Chỉnh độ to nhỏ nếu cần
+                mesh.Parent = fakeGun
+
+                -- Hàn (Weld) súng ảo vào tay người chơi
+                local weld = Instance.new("Weld")
+                weld.Part0 = rightArm
+                weld.Part1 = fakeGun
+                weld.C0 = CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- Tùy chỉnh vị trí cầm súng
+                weld.Parent = fakeGun
+                
+                fakeGun.Parent = rightArm
+                
+                -- Xóa súng ảo khi cất súng gốc vào túi
+                child.Unequipped:Connect(function()
+                    if fakeGun then fakeGun:Destroy() end
+                end)
             end
         end
-
-        -- Tìm part chính để gắn Visual Mesh
-        local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part") or tool:FindFirstChildOfClass("MeshPart")
-        
-        if handle then
-            if not handle:FindFirstChild("MatrixScopeVisual") then
-                local fakeMesh = Instance.new("SpecialMesh")
-                fakeMesh.Name = "MatrixScopeVisual"
-                fakeMesh.MeshType = Enum.MeshType.FileMesh
-                fakeMesh.MeshId = MATRIX_MESH_ID
-                fakeMesh.TextureId = MATRIX_TEXTURE_ID
-                fakeMesh.Scale = Vector3.new(1, 1, 1) -- Tùy chỉnh tỉ lệ nếu cần
-                fakeMesh.Parent = handle
-            end
-        end
-    end
-end
-
--- Tự động chạy khi bạn cầm súng ra tay
-local function setupCharacter(char)
-    char.ChildAdded:Connect(function(child)
-        applyVisualSkin(child)
     end)
 end
 
+-- Chạy tự động khi spawn nhân vật
 if LocalPlayer.Character then
-    setupCharacter(LocalPlayer.Character)
+    applyMatrixVisual(LocalPlayer.Character)
 end
 
-LocalPlayer.CharacterAdded:Connect(setupCharacter)
+LocalPlayer.CharacterAdded:Connect(applyMatrixVisual)
