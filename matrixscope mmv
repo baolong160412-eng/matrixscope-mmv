@@ -1,217 +1,46 @@
--- MM2 VISUAL SKIN CHANGER & ANIMATION HOOK
--- Written for Custom Execution (Client-Sided Visual)
+-- ĐOẠN CODE BỔ SUNG RENDER ICON & MODEL CHO MENU GITHUB CỦA ĐỒNG CHÍ
+-- Thay thế phần tạo Card trong UI cũ bằng đoạn này:
 
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
-local LocalPlayer = Players.LocalPlayer
-
--- Global State
-local SelectedGunSkin = "Matrixscope"
-local GINGER_ANIM_ID = "rbxassetid://15264028080"
-local ActiveVisualModels = {}
-
---------------------------------------------------------------------------------
--- 1. TẠO GIAO DIỆN CỦA HUB (UI LIKE VIDEO)
---------------------------------------------------------------------------------
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "MM2_VisualSkinHub"
-ScreenGui.Parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
-
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 380, 0, 420)
-MainFrame.Position = UDim2.new(0.5, -190, 0.5, -210)
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-MainFrame.BorderSizePixel = 0
-MainFrame.Active = true
-MainFrame.Draggable = true
-MainFrame.Parent = ScreenGui
-
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 8)
-UICorner.Parent = MainFrame
-
--- Title
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 40)
-Title.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-Title.Text = "Visual Skin Changer = ONLY YOU CAN SEE THIS!"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.TextSize = 14
-Title.Font = Enum.Font.SourceSansBold
-Title.Parent = MainFrame
-
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 8)
-TitleCorner.Parent = Title
-
--- Container Container
-local Scroll = Instance.new("ScrollingFrame")
-Scroll.Size = UDim2.new(1, -20, 1, -110)
-Scroll.Position = UDim2.new(0, 10, 0, 50)
-Scroll.BackgroundTransparency = 1
-Scroll.CanvasSize = UDim2.new(0, 0, 0, 600)
-Scroll.Parent = MainFrame
-
-local UIGridLayout = Instance.new("UIGridLayout")
-UIGridLayout.CellSize = UDim2.new(0, 110, 0, 120)
-UIGridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
-UIGridLayout.Parent = Scroll
-
--- Danh sách Skins
-local SkinList = {
-    {Name = "Matrixscope", Rarity = "Godly", Color = Color3.fromRGB(0, 255, 120)},
-    {Name = "Gingerscope", Rarity = "Godly", Color = Color3.fromRGB(255, 170, 0)},
-    {Name = "Icepiercer", Rarity = "Godly", Color = Color3.fromRGB(0, 200, 255)},
-    {Name = "Harvester", Rarity = "Ancient", Color = Color3.fromRGB(180, 0, 255)},
-    {Name = "Corrupt", Rarity = "Ancient", Color = Color3.fromRGB(255, 50, 50)}
+local AssetIds = {
+    ["Matrixscope"] = "rbxassetid://15264028080", -- ID Model/Texture Matrixscope
+    ["Gingerscope"] = "rbxassetid://15264028080",
+    ["Icepiercer"] = "rbxassetid://12128221808",
+    ["Harvester"] = "rbxassetid://7335272600",
+    ["Corrupt"] = "rbxassetid://237380231"
 }
 
 for _, skin in ipairs(SkinList) do
     local Card = Instance.new("TextButton")
     Card.Name = skin.Name
     Card.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
-    Card.Text = skin.Name
-    Card.TextColor3 = skin.Color
-    Card.TextSize = 13
-    Card.Font = Enum.Font.SourceSansBold
+    Card.Text = "" -- Bỏ text trống để hiện Icon 3D
     Card.Parent = Scroll
     
     local CardCorner = Instance.new("UICorner")
     CardCorner.CornerRadius = UDim.new(0, 6)
     CardCorner.Parent = Card
-    
+
+    -- 1. Thêm Icon hình ảnh cho thẻ
+    local Icon = Instance.new("ImageLabel")
+    Icon.Size = UDim2.new(0.8, 0, 0.6, 0)
+    Icon.Position = UDim2.new(0.1, 0, 0.1, 0)
+    Icon.BackgroundTransparency = 1
+    Icon.Image = AssetIds[skin.Name] or "rbxassetid://15264028080"
+    Icon.Parent = Card
+
+    -- 2. Thêm Tên phía dưới
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, 0, 0.3, 0)
+    Label.Position = UDim2.new(0, 0, 0.7, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = skin.Name
+    Label.TextColor3 = skin.Color
+    Label.TextSize = 12
+    Label.Font = Enum.Font.SourceSansBold
+    Label.Parent = Card
+
     Card.MouseButton1Click:Connect(function()
         SelectedGunSkin = skin.Name
         Title.Text = "Selected: " .. skin.Name .. " (Equip real gun in game)"
     end)
 end
-
--- Spawn Button
-local SpawnBtn = Instance.new("TextButton")
-SpawnBtn.Size = UDim2.new(1, -20, 0, 40)
-SpawnBtn.Position = UDim2.new(0, 10, 1, -50)
-SpawnBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 100)
-SpawnBtn.Text = "FORCE INJECT TO INVENTORY"
-SpawnBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SpawnBtn.TextSize = 15
-SpawnBtn.Font = Enum.Font.SourceSansBold
-SpawnBtn.Parent = MainFrame
-
---------------------------------------------------------------------------------
--- 2. LOGIC NẠP FAKE ITEM VÀO UI KHO ĐỒ MM2
---------------------------------------------------------------------------------
-local function InjectToInventoryUI()
-    local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not PlayerGui then return end
-
-    local MainGui = PlayerGui:FindFirstChild("Main") or PlayerGui:FindFirstChild("Gui")
-    if not MainGui then return end
-
-    local WeaponsFrame = MainGui:FindFirstChild("Weapons", true) or MainGui:FindFirstChild("Inventory", true)
-    if not WeaponsFrame then return end
-
-    local Scroller = WeaponsFrame:FindFirstChild("Container", true) or WeaponsFrame:FindFirstChild("Scroller", true)
-    if Scroller then
-        for _, skin in ipairs(SkinList) do
-            if not Scroller:FindFirstChild("Fake_" .. skin.Name) then
-                local Sample = Scroller:FindFirstChildWhichIsA("Frame") or Scroller:FindFirstChildWhichIsA("ImageButton")
-                if Sample then
-                    local Card = Sample:Clone()
-                    Card.Name = "Fake_" .. skin.Name
-                    
-                    local Label = Card:FindFirstChildWhichIsA("TextLabel", true)
-                    if Label then Label.Text = skin.Name end
-
-                    Card.Parent = Scroller
-                end
-            end
-        end
-    end
-end
-
-SpawnBtn.MouseButton1Click:Connect(InjectToInventoryUI)
-
---------------------------------------------------------------------------------
--- 3. HOOK SÚNG THẬT: HOÀN CHO DÁNG CẦM & GIỮ LOGIC BẮN MURDERER
---------------------------------------------------------------------------------
-local function HookRealGun(tool)
-    if not tool or not tool:IsA("Tool") then return end
-    
-    -- Kiểm tra nếu là súng thật của MM2 (Sheriff/Hero)
-    if tool.Name == "Gun" or tool:FindFirstChild("GunScript") then
-        local handle = tool:WaitForChild("Handle", 2)
-        if not handle then return end
-
-        ---------------------------------------------------------
-        -- A. THAY MODEL VISUAL
-        ---------------------------------------------------------
-        handle.Transparency = 1
-        for _, child in ipairs(handle:GetChildren()) do
-            if child:IsA("BasePart") or child:IsA("SpecialMesh") then
-                child.Transparency = 1
-            end
-        end
-
-        -- Tìm Mesh Model trong ReplicatedStorage
-        local Database = ReplicatedStorage:FindFirstChild("ItemData", true) or ReplicatedStorage:FindFirstChild("Weapons", true)
-        local SkinModel = Database and Database:FindFirstChild(SelectedGunSkin, true)
-
-        if SkinModel then
-            local VisualClone = SkinModel:Clone()
-            VisualClone.Name = "VisualSkin"
-            VisualClone.Parent = tool
-
-            if VisualClone:IsA("Model") then
-                local Primary = VisualClone.PrimaryPart or VisualClone:FindFirstChildWhichIsA("BasePart")
-                if Primary then
-                    Primary.CFrame = handle.CFrame
-                    local Weld = Instance.new("WeldConstraint", handle)
-                    Weld.Part0 = handle
-                    Weld.Part1 = Primary
-                end
-            elseif VisualClone:IsA("BasePart") then
-                VisualClone.CFrame = handle.CFrame
-                local Weld = Instance.new("WeldConstraint", handle)
-                Weld.Part0 = handle
-                Weld.Part1 = VisualClone
-            end
-        end
-
-        ---------------------------------------------------------
-        -- B. FORCE ANIMATION 2 TAY SCOPE
-        ---------------------------------------------------------
-        local Char = tool.Parent
-        local Humanoid = Char:FindFirstChildOfClass("Humanoid")
-        if Humanoid then
-            local Animator = Humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", Humanoid)
-
-            -- Stop default hold anim
-            for _, track in ipairs(Animator:GetPlayingAnimationTracks()) do
-                if track.Name:lower():find("tool") or track.Name:lower():find("hold") then
-                    track:Stop()
-                end
-            end
-
-            -- Load Gingerscope/Scope Hold Anim
-            local Anim = Instance.new("Animation")
-            Anim.AnimationId = GINGER_ANIM_ID
-            local Track = Animator:LoadAnimation(Anim)
-            Track.Priority = Enum.AnimationPriority.Action4
-            Track:Play()
-        end
-    end
-end
-
--- Monitor Character Equipped Tools
-local function SetupCharacter(Char)
-    Char.ChildAdded:Connect(function(child)
-        task.wait(0.05)
-        HookRealGun(child)
-    end)
-end
-
-if LocalPlayer.Character then SetupCharacter(LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(SetupCharacter)
