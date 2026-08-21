@@ -1,81 +1,217 @@
--- MM2 Visual Matrixscope Injector & Inventory Spawner
+-- MM2 VISUAL SKIN CHANGER & ANIMATION HOOK
+-- Written for Custom Execution (Client-Sided Visual)
+
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
-local ITEM_NAME = "Matrixscope"
-local GINGER_ANIM_ID = "rbxassetid://15264028080" -- Dáng ngắm 2 tay Gingerscope
+-- Global State
+local SelectedGunSkin = "Matrixscope"
+local GINGER_ANIM_ID = "rbxassetid://15264028080"
+local ActiveVisualModels = {}
 
--- 1. Hàm ép tạo thẻ Matrixscope vào UI Inventory của MM2
-local function injectToMM2UI()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-    local mainGui = playerGui:FindFirstChild("Main") or playerGui:FindFirstChild("Gui")
-    if not mainGui then return end
+--------------------------------------------------------------------------------
+-- 1. TẠO GIAO DIỆN CỦA HUB (UI LIKE VIDEO)
+--------------------------------------------------------------------------------
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MM2_VisualSkinHub"
+ScreenGui.Parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
 
-    -- Tìm khung chứa danh sách súng trong Inventory MM2
-    local weaponsFrame = mainGui:FindFirstChild("Weapons", true) or mainGui:FindFirstChild("Inventory", true)
-    if not weaponsFrame then return end
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 380, 0, 420)
+MainFrame.Position = UDim2.new(0.5, -190, 0.5, -210)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
 
-    local container = weaponsFrame:FindFirstChild("Container", true) or weaponsFrame:FindFirstChild("Scroller", true) or weaponsFrame
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+-- Title
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+Title.Text = "Visual Skin Changer = ONLY YOU CAN SEE THIS!"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 14
+Title.Font = Enum.Font.SourceSansBold
+Title.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 8)
+TitleCorner.Parent = Title
+
+-- Container Container
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1, -20, 1, -110)
+Scroll.Position = UDim2.new(0, 10, 0, 50)
+Scroll.BackgroundTransparency = 1
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 600)
+Scroll.Parent = MainFrame
+
+local UIGridLayout = Instance.new("UIGridLayout")
+UIGridLayout.CellSize = UDim2.new(0, 110, 0, 120)
+UIGridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
+UIGridLayout.Parent = Scroll
+
+-- Danh sách Skins
+local SkinList = {
+    {Name = "Matrixscope", Rarity = "Godly", Color = Color3.fromRGB(0, 255, 120)},
+    {Name = "Gingerscope", Rarity = "Godly", Color = Color3.fromRGB(255, 170, 0)},
+    {Name = "Icepiercer", Rarity = "Godly", Color = Color3.fromRGB(0, 200, 255)},
+    {Name = "Harvester", Rarity = "Ancient", Color = Color3.fromRGB(180, 0, 255)},
+    {Name = "Corrupt", Rarity = "Ancient", Color = Color3.fromRGB(255, 50, 50)}
+}
+
+for _, skin in ipairs(SkinList) do
+    local Card = Instance.new("TextButton")
+    Card.Name = skin.Name
+    Card.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    Card.Text = skin.Name
+    Card.TextColor3 = skin.Color
+    Card.TextSize = 13
+    Card.Font = Enum.Font.SourceSansBold
+    Card.Parent = Scroll
     
-    -- Nếu chưa có ô Matrixscope thì tự nhân bản 1 ô súng Godly khác để tạo ô Matrixscope
-    if container and not container:FindFirstChild(ITEM_NAME) then
-        local sampleCard = container:FindFirstChildWhichIsA("Frame") or container:FindFirstChildWhichIsA("ImageButton")
-        if sampleCard then
-            local newCard = sampleCard:Clone()
-            newCard.Name = ITEM_NAME
-            
-            -- Đổi nhãn tên hiển thị thành Matrixscope
-            local titleLabel = newCard:FindFirstChild("ItemName", true) or newCard:FindFirstChild("Title", true) or newCard:FindFirstChildWhichIsA("TextLabel", true)
-            if titleLabel then
-                titleLabel.Text = ITEM_NAME
-            end
+    local CardCorner = Instance.new("UICorner")
+    CardCorner.CornerRadius = UDim.new(0, 6)
+    CardCorner.Parent = Card
+    
+    Card.MouseButton1Click:Connect(function()
+        SelectedGunSkin = skin.Name
+        Title.Text = "Selected: " .. skin.Name .. " (Equip real gun in game)"
+    end)
+end
 
-            newCard.Parent = container
+-- Spawn Button
+local SpawnBtn = Instance.new("TextButton")
+SpawnBtn.Size = UDim2.new(1, -20, 0, 40)
+SpawnBtn.Position = UDim2.new(0, 10, 1, -50)
+SpawnBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 100)
+SpawnBtn.Text = "FORCE INJECT TO INVENTORY"
+SpawnBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpawnBtn.TextSize = 15
+SpawnBtn.Font = Enum.Font.SourceSansBold
+SpawnBtn.Parent = MainFrame
+
+--------------------------------------------------------------------------------
+-- 2. LOGIC NẠP FAKE ITEM VÀO UI KHO ĐỒ MM2
+--------------------------------------------------------------------------------
+local function InjectToInventoryUI()
+    local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not PlayerGui then return end
+
+    local MainGui = PlayerGui:FindFirstChild("Main") or PlayerGui:FindFirstChild("Gui")
+    if not MainGui then return end
+
+    local WeaponsFrame = MainGui:FindFirstChild("Weapons", true) or MainGui:FindFirstChild("Inventory", true)
+    if not WeaponsFrame then return end
+
+    local Scroller = WeaponsFrame:FindFirstChild("Container", true) or WeaponsFrame:FindFirstChild("Scroller", true)
+    if Scroller then
+        for _, skin in ipairs(SkinList) do
+            if not Scroller:FindFirstChild("Fake_" .. skin.Name) then
+                local Sample = Scroller:FindFirstChildWhichIsA("Frame") or Scroller:FindFirstChildWhichIsA("ImageButton")
+                if Sample then
+                    local Card = Sample:Clone()
+                    Card.Name = "Fake_" .. skin.Name
+                    
+                    local Label = Card:FindFirstChildWhichIsA("TextLabel", true)
+                    if Label then Label.Text = skin.Name end
+
+                    Card.Parent = Scroller
+                end
+            end
         end
     end
 end
 
--- 2. Hook súng thật khi cầm ra tay (Đè dáng ngắm 2 tay & Giữ logic bắn thật)
-local function applyGingerscopeHold(tool)
+SpawnBtn.MouseButton1Click:Connect(InjectToInventoryUI)
+
+--------------------------------------------------------------------------------
+-- 3. HOOK SÚNG THẬT: HOÀN CHO DÁNG CẦM & GIỮ LOGIC BẮN MURDERER
+--------------------------------------------------------------------------------
+local function HookRealGun(tool)
     if not tool or not tool:IsA("Tool") then return end
     
-    -- Chỉ áp dụng khi bạn cầm khẩu súng thật trong trận đấu (Sheriff/Hero)
+    -- Kiểm tra nếu là súng thật của MM2 (Sheriff/Hero)
     if tool.Name == "Gun" or tool:FindFirstChild("GunScript") then
-        local char = tool.Parent
-        local humanoid = char:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-            
-            -- Dừng animation cầm súng mặc định 1 tay
-            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        local handle = tool:WaitForChild("Handle", 2)
+        if not handle then return end
+
+        ---------------------------------------------------------
+        -- A. THAY MODEL VISUAL
+        ---------------------------------------------------------
+        handle.Transparency = 1
+        for _, child in ipairs(handle:GetChildren()) do
+            if child:IsA("BasePart") or child:IsA("SpecialMesh") then
+                child.Transparency = 1
+            end
+        end
+
+        -- Tìm Mesh Model trong ReplicatedStorage
+        local Database = ReplicatedStorage:FindFirstChild("ItemData", true) or ReplicatedStorage:FindFirstChild("Weapons", true)
+        local SkinModel = Database and Database:FindFirstChild(SelectedGunSkin, true)
+
+        if SkinModel then
+            local VisualClone = SkinModel:Clone()
+            VisualClone.Name = "VisualSkin"
+            VisualClone.Parent = tool
+
+            if VisualClone:IsA("Model") then
+                local Primary = VisualClone.PrimaryPart or VisualClone:FindFirstChildWhichIsA("BasePart")
+                if Primary then
+                    Primary.CFrame = handle.CFrame
+                    local Weld = Instance.new("WeldConstraint", handle)
+                    Weld.Part0 = handle
+                    Weld.Part1 = Primary
+                end
+            elseif VisualClone:IsA("BasePart") then
+                VisualClone.CFrame = handle.CFrame
+                local Weld = Instance.new("WeldConstraint", handle)
+                Weld.Part0 = handle
+                Weld.Part1 = VisualClone
+            end
+        end
+
+        ---------------------------------------------------------
+        -- B. FORCE ANIMATION 2 TAY SCOPE
+        ---------------------------------------------------------
+        local Char = tool.Parent
+        local Humanoid = Char:FindFirstChildOfClass("Humanoid")
+        if Humanoid then
+            local Animator = Humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", Humanoid)
+
+            -- Stop default hold anim
+            for _, track in ipairs(Animator:GetPlayingAnimationTracks()) do
                 if track.Name:lower():find("tool") or track.Name:lower():find("hold") then
                     track:Stop()
                 end
             end
-            
-            -- Chạy dáng cầm 2 tay ngắm của Gingerscope/Matrixscope
-            local anim = Instance.new("Animation")
-            anim.AnimationId = GINGER_ANIM_ID
-            local track = animator:LoadAnimation(anim)
-            track.Priority = Enum.AnimationPriority.Action4
-            track:Play()
+
+            -- Load Gingerscope/Scope Hold Anim
+            local Anim = Instance.new("Animation")
+            Anim.AnimationId = GINGER_ANIM_ID
+            local Track = Animator:LoadAnimation(Anim)
+            Track.Priority = Enum.AnimationPriority.Action4
+            Track:Play()
         end
     end
 end
 
--- Lắng nghe sự kiện
-injectToMM2UI()
-
-LocalPlayer.CharacterAdded:Connect(function(char)
-    char.ChildAdded:Connect(function(child)
-        task.wait(0.1)
-        applyGingerscopeHold(child)
-    end)
-end)
-
-if LocalPlayer.Character then
-    LocalPlayer.Character.ChildAdded:Connect(function(child)
-        task.wait(0.1)
-        applyGingerscopeHold(child)
+-- Monitor Character Equipped Tools
+local function SetupCharacter(Char)
+    Char.ChildAdded:Connect(function(child)
+        task.wait(0.05)
+        HookRealGun(child)
     end)
 end
+
+if LocalPlayer.Character then SetupCharacter(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(SetupCharacter)
