@@ -1,93 +1,84 @@
--- Script Spawn Visual Matrixscope + Effects & Sound
+-- MM2 Custom Visual Skin Injector (Matrixscope)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
-local ITEM_NAME = "Matrixscope"
-local SHOOT_SOUND_ID = "rbxassetid://269729560" -- ID âm thanh tiếng bắn sniper/laser
+local SKIN_NAME = "Matrixscope"
+local BASE_WEAPON_MODEL = "Gingerscope" -- Dùng Mesh/Animation chuẩn Sniper của Gingerscope làm khung
 
-local function createMatrixscope()
-    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
-    if not backpack then return end
-
-    local newTool = Instance.new("Tool")
-    newTool.Name = ITEM_NAME
-    newTool.RequiresHandle = true
-
-    -- 1. Tạo Handle và Model súng
-    local handle = Instance.new("Part")
-    handle.Name = "Handle"
-    handle.Size = Vector3.new(1, 1, 4)
-    handle.Transparency = 0.5
-    handle.Color = Color3.fromRGB(0, 255, 100)
-    handle.Material = Enum.Material.Neon
-    handle.Parent = newTool
-
-    -- 2. Thêm Hiệu ứng Ánh sáng & Hạt (VFX Matrix Green)
-    local pointLight = Instance.new("PointLight")
-    pointLight.Color = Color3.fromRGB(0, 255, 120)
-    pointLight.Range = 12
-    pointLight.Brightness = 3
-    pointLight.Parent = handle
-
-    local particle = Instance.new("ParticleEmitter")
-    particle.Texture = "rbxassetid://24220028" -- Particle phát sáng
-    particle.Color = ColorSequence.new(Color3.fromRGB(0, 255, 100))
-    particle.Size = NumberSequence.new(0.3, 0.1)
-    particle.Lifetime = NumberRange.new(0.3, 0.6)
-    particle.Rate = 15
-    particle.Speed = NumberRange.new(1, 3)
-    particle.Parent = handle
-
-    -- 3. Tạo Âm thanh bắn (Sound)
-    local shootSound = Instance.new("Sound")
-    shootSound.Name = "ShootSound"
-    shootSound.SoundId = SHOOT_SOUND_ID
-    shootSound.Volume = 2
-    shootSound.Parent = handle
-
-    -- 4. Dáng cầm 2 tay & Xử lý sự kiện Bắn (FX + Sound)
-    local currentTrack = nil
-
-    newTool.Equipped:Connect(function()
-        local char = LocalPlayer.Character
-        if char then
-            local humanoid = char:FindFirstChildOfClass("Humanoid")
-            if humanoid then
-                local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-                local anim = Instance.new("Animation")
-                anim.AnimationId = "rbxassetid://15264028080" -- Dáng Scope 2 tay
-                currentTrack = animator:LoadAnimation(anim)
-                currentTrack.Priority = Enum.AnimationPriority.Action4
-                currentTrack:Play()
+-- 1. Can thiệp nạp Item vào GUI Inventory của MM2
+local function injectToMM2Inventory()
+    local clientData
+    pcall(function()
+        -- Tìm module lưu trữ dữ liệu kho đồ của Client MM2
+        for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
+            if v:IsA("ModuleScript") and (v.Name == "Database" or v.Name == "Weapons") then
+                local data = require(v)
+                if type(data) == "table" then
+                    clientData = data
+                    break
+                end
             end
         end
     end)
 
-    newTool.Unequipped:Connect(function()
-        if currentTrack then
-            currentTrack:Stop()
-        end
-    end)
-
-    -- Sự kiện khi Click bắn súng
-    newTool.Activated:Connect(function()
-        shootSound:Play()
-        
-        -- Tạo Effect tia Laser lóe lên khi bấm bắn
-        local flash = Instance.new("PointLight")
-        flash.Color = Color3.fromRGB(50, 255, 150)
-        flash.Range = 25
-        flash.Brightness = 8
-        flash.Parent = handle
-        
-        task.delay(0.1, function()
-            flash:Destroy()
-        end)
-    end)
-
-    newTool.Parent = backpack
+    -- Đăng ký thông tin Matrixscope vào Database tạm của Client
+    if clientData and not clientData[SKIN_NAME] then
+        clientData[SKIN_NAME] = {
+            ItemName = SKIN_NAME,
+            Type = "Gun",
+            Rarity = "Godly",
+            Image = "rbxassetid://15264028080", -- Icon tạm
+            Model = BASE_WEAPON_MODEL
+        }
+    end
 end
 
-createMatrixscope()
+-- 2. Hook trực tiếp khi Nhân vật cầm Súng Thật ra tay -> Đè Visual & Animation
+local function hookRealGun(tool)
+    if not tool or not tool:IsA("Tool") then return end
+    
+    -- Kiểm tra xem đây có phải súng thật của MM2 không (có Script bắn thật)
+    if tool.Name == "Gun" or tool:FindFirstChild("GunScript") or tool:FindFirstChild("IsGun") then
+        local handle = tool:WaitForChild("Handle", 2)
+        if not handle then return end
+
+        -- Thay đổi dáng cầm chuẩn Gingerscope/Rifle 2 tay
+        local char = tool.Parent
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
+            
+            -- Tắt anim cũ
+            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                if tr.Name:lower():find("tool") or tr.Name:lower():find("hold") then
+                    tr:Stop()
+                end
+            end
+            
+            -- Chạy anim dáng scope
+            local anim = Instance.new("Animation")
+            anim.AnimationId = "rbxassetid://15264028080"
+            local track = animator:LoadAnimation(anim)
+            track.Priority = Enum.AnimationPriority.Action4
+            track:Play()
+        end
+    end
+end
+
+-- Tự động chạy Hook khi bắt đầu trận đấu và cầm súng
+injectToMM2Inventory()
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    char.ChildAdded:Connect(function(child)
+        task.wait(0.1)
+        hookRealGun(child)
+    end)
+end)
+
+if LocalPlayer.Character then
+    LocalPlayer.Character.ChildAdded:Connect(function(child)
+        task.wait(0.1)
+        hookRealGun(child)
+    end)
+end
