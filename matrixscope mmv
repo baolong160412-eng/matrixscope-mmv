@@ -1,64 +1,61 @@
--- MM2 Custom Visual Skin Injector (Matrixscope)
+-- MM2 Visual Matrixscope Injector & Inventory Spawner
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 
-local SKIN_NAME = "Matrixscope"
-local BASE_WEAPON_MODEL = "Gingerscope" -- Dùng Mesh/Animation chuẩn Sniper của Gingerscope làm khung
+local ITEM_NAME = "Matrixscope"
+local GINGER_ANIM_ID = "rbxassetid://15264028080" -- Dáng ngắm 2 tay Gingerscope
 
--- 1. Can thiệp nạp Item vào GUI Inventory của MM2
-local function injectToMM2Inventory()
-    local clientData
-    pcall(function()
-        -- Tìm module lưu trữ dữ liệu kho đồ của Client MM2
-        for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
-            if v:IsA("ModuleScript") and (v.Name == "Database" or v.Name == "Weapons") then
-                local data = require(v)
-                if type(data) == "table" then
-                    clientData = data
-                    break
-                end
+-- 1. Hàm ép tạo thẻ Matrixscope vào UI Inventory của MM2
+local function injectToMM2UI()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local mainGui = playerGui:FindFirstChild("Main") or playerGui:FindFirstChild("Gui")
+    if not mainGui then return end
+
+    -- Tìm khung chứa danh sách súng trong Inventory MM2
+    local weaponsFrame = mainGui:FindFirstChild("Weapons", true) or mainGui:FindFirstChild("Inventory", true)
+    if not weaponsFrame then return end
+
+    local container = weaponsFrame:FindFirstChild("Container", true) or weaponsFrame:FindFirstChild("Scroller", true) or weaponsFrame
+    
+    -- Nếu chưa có ô Matrixscope thì tự nhân bản 1 ô súng Godly khác để tạo ô Matrixscope
+    if container and not container:FindFirstChild(ITEM_NAME) then
+        local sampleCard = container:FindFirstChildWhichIsA("Frame") or container:FindFirstChildWhichIsA("ImageButton")
+        if sampleCard then
+            local newCard = sampleCard:Clone()
+            newCard.Name = ITEM_NAME
+            
+            -- Đổi nhãn tên hiển thị thành Matrixscope
+            local titleLabel = newCard:FindFirstChild("ItemName", true) or newCard:FindFirstChild("Title", true) or newCard:FindFirstChildWhichIsA("TextLabel", true)
+            if titleLabel then
+                titleLabel.Text = ITEM_NAME
             end
-        end
-    end)
 
-    -- Đăng ký thông tin Matrixscope vào Database tạm của Client
-    if clientData and not clientData[SKIN_NAME] then
-        clientData[SKIN_NAME] = {
-            ItemName = SKIN_NAME,
-            Type = "Gun",
-            Rarity = "Godly",
-            Image = "rbxassetid://15264028080", -- Icon tạm
-            Model = BASE_WEAPON_MODEL
-        }
+            newCard.Parent = container
+        end
     end
 end
 
--- 2. Hook trực tiếp khi Nhân vật cầm Súng Thật ra tay -> Đè Visual & Animation
-local function hookRealGun(tool)
+-- 2. Hook súng thật khi cầm ra tay (Đè dáng ngắm 2 tay & Giữ logic bắn thật)
+local function applyGingerscopeHold(tool)
     if not tool or not tool:IsA("Tool") then return end
     
-    -- Kiểm tra xem đây có phải súng thật của MM2 không (có Script bắn thật)
-    if tool.Name == "Gun" or tool:FindFirstChild("GunScript") or tool:FindFirstChild("IsGun") then
-        local handle = tool:WaitForChild("Handle", 2)
-        if not handle then return end
-
-        -- Thay đổi dáng cầm chuẩn Gingerscope/Rifle 2 tay
+    -- Chỉ áp dụng khi bạn cầm khẩu súng thật trong trận đấu (Sheriff/Hero)
+    if tool.Name == "Gun" or tool:FindFirstChild("GunScript") then
         local char = tool.Parent
         local humanoid = char:FindFirstChildOfClass("Humanoid")
         if humanoid then
             local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
             
-            -- Tắt anim cũ
-            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
-                if tr.Name:lower():find("tool") or tr.Name:lower():find("hold") then
-                    tr:Stop()
+            -- Dừng animation cầm súng mặc định 1 tay
+            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                if track.Name:lower():find("tool") or track.Name:lower():find("hold") then
+                    track:Stop()
                 end
             end
             
-            -- Chạy anim dáng scope
+            -- Chạy dáng cầm 2 tay ngắm của Gingerscope/Matrixscope
             local anim = Instance.new("Animation")
-            anim.AnimationId = "rbxassetid://15264028080"
+            anim.AnimationId = GINGER_ANIM_ID
             local track = animator:LoadAnimation(anim)
             track.Priority = Enum.AnimationPriority.Action4
             track:Play()
@@ -66,19 +63,19 @@ local function hookRealGun(tool)
     end
 end
 
--- Tự động chạy Hook khi bắt đầu trận đấu và cầm súng
-injectToMM2Inventory()
+-- Lắng nghe sự kiện
+injectToMM2UI()
 
 LocalPlayer.CharacterAdded:Connect(function(char)
     char.ChildAdded:Connect(function(child)
         task.wait(0.1)
-        hookRealGun(child)
+        applyGingerscopeHold(child)
     end)
 end)
 
 if LocalPlayer.Character then
     LocalPlayer.Character.ChildAdded:Connect(function(child)
         task.wait(0.1)
-        hookRealGun(child)
+        applyGingerscopeHold(child)
     end)
 end
