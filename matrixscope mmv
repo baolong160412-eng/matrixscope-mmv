@@ -1,124 +1,93 @@
--- MMV Full Visual Matrixscope Script
--- Features: Inventory Unlock, Visual Hand Model, Win/Victory Screen Hook
-
+-- Script Spawn Visual Matrixscope + Effects & Sound
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Asset ID thực tế của Matrixscope
-local GUN_NAME = "Matrixscope"
-local MATRIX_MESH_ID = "rbxassetid://15531401340"     -- Mesh 3D
-local MATRIX_TEXTURE_ID = "rbxassetid://15531401385"  -- Texture màu sắc
-local MATRIX_ICON_ID = "rbxassetid://15531401420"     -- Icon Kho & Win Screen
+local ITEM_NAME = "Matrixscope"
+local SHOOT_SOUND_ID = "rbxassetid://269729560" -- ID âm thanh tiếng bắn sniper/laser
 
--- 1. CHÈN SÚNG VÀO KHO ĐỒ (INVENTORY)
-local function fakeInventory()
-    pcall(function()
-        -- Inject vào Database game
-        for _, module in pairs(ReplicatedStorage:GetDescendants()) do
-            if module:IsA("ModuleScript") and (module.Name == "Database" or module.Name == "Weapons") then
-                local db = require(module)
-                if db and type(db) == "table" and not db[GUN_NAME] then
-                    db[GUN_NAME] = {
-                        ItemType = "Gun",
-                        Rarity = "Godly",
-                        MeshId = MATRIX_MESH_ID,
-                        TextureId = MATRIX_TEXTURE_ID,
-                        Image = MATRIX_ICON_ID
-                    }
-                end
-            end
-        end
+local function createMatrixscope()
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if not backpack then return end
 
-        -- Inject vào Data cá nhân người chơi
-        local ClientData = ReplicatedStorage:FindFirstChild("ClientData") or ReplicatedStorage:FindFirstChild("PlayerData")
-        if ClientData and ClientData:IsA("ModuleScript") then
-            local data = require(ClientData)
-            if data and data.MyData and data.MyData.Weapons then
-                data.MyData.Weapons.Guns = data.MyData.Weapons.Guns or {}
-                data.MyData.Weapons.Guns[GUN_NAME] = 1
-                
-                data.MyData.Equipped = data.MyData.Equipped or {}
-                data.MyData.Equipped.Gun = GUN_NAME
+    local newTool = Instance.new("Tool")
+    newTool.Name = ITEM_NAME
+    newTool.RequiresHandle = true
+
+    -- 1. Tạo Handle và Model súng
+    local handle = Instance.new("Part")
+    handle.Name = "Handle"
+    handle.Size = Vector3.new(1, 1, 4)
+    handle.Transparency = 0.5
+    handle.Color = Color3.fromRGB(0, 255, 100)
+    handle.Material = Enum.Material.Neon
+    handle.Parent = newTool
+
+    -- 2. Thêm Hiệu ứng Ánh sáng & Hạt (VFX Matrix Green)
+    local pointLight = Instance.new("PointLight")
+    pointLight.Color = Color3.fromRGB(0, 255, 120)
+    pointLight.Range = 12
+    pointLight.Brightness = 3
+    pointLight.Parent = handle
+
+    local particle = Instance.new("ParticleEmitter")
+    particle.Texture = "rbxassetid://24220028" -- Particle phát sáng
+    particle.Color = ColorSequence.new(Color3.fromRGB(0, 255, 100))
+    particle.Size = NumberSequence.new(0.3, 0.1)
+    particle.Lifetime = NumberRange.new(0.3, 0.6)
+    particle.Rate = 15
+    particle.Speed = NumberRange.new(1, 3)
+    particle.Parent = handle
+
+    -- 3. Tạo Âm thanh bắn (Sound)
+    local shootSound = Instance.new("Sound")
+    shootSound.Name = "ShootSound"
+    shootSound.SoundId = SHOOT_SOUND_ID
+    shootSound.Volume = 2
+    shootSound.Parent = handle
+
+    -- 4. Dáng cầm 2 tay & Xử lý sự kiện Bắn (FX + Sound)
+    local currentTrack = nil
+
+    newTool.Equipped:Connect(function()
+        local char = LocalPlayer.Character
+        if char then
+            local humanoid = char:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
+                local anim = Instance.new("Animation")
+                anim.AnimationId = "rbxassetid://15264028080" -- Dáng Scope 2 tay
+                currentTrack = animator:LoadAnimation(anim)
+                currentTrack.Priority = Enum.AnimationPriority.Action4
+                currentTrack:Play()
             end
         end
     end)
-end
 
--- 2. ĐỔI ICON TRÊN BẢNG THẮNG (WIN/VICTORY SCREEN)
-local function hookWinScreen()
-    PlayerGui.DescendantAdded:Connect(function(descendant)
-        if descendant:IsA("ImageLabel") or descendant:IsA("ImageButton") then
-            task.wait(0.05)
-            local pName = descendant.Parent and descendant.Parent.Name or ""
-            if pName:find("Gun") or pName:find("Victory") or pName:find("Win") or descendant.Name == "GunIcon" then
-                descendant.Image = MATRIX_ICON_ID
-            end
-        elseif descendant:IsA("TextLabel") then
-            if descendant.Text == "Default Gun" or descendant.Text == "Gun" or descendant.Text == "Revolver" then
-                descendant.Text = GUN_NAME
-            end
+    newTool.Unequipped:Connect(function()
+        if currentTrack then
+            currentTrack:Stop()
         end
     end)
-end
 
--- 3. HIỂN THỊ MÔ HÌNH MATRIXSCOPE TRÊN TAY (GIỮ NGUYÊN BẮN MURDERER)
-local function applyVisualModel(tool)
-    if tool:IsA("Tool") and tool.Name ~= "Knife" then
-        task.wait(0.05)
+    -- Sự kiện khi Click bắn súng
+    newTool.Activated:Connect(function()
+        shootSound:Play()
         
-        -- Ẩn skin súng cũ
-        for _, part in pairs(tool:GetDescendants()) do
-            if (part:IsA("BasePart") or part:IsA("MeshPart")) and part.Name ~= "MatrixVisualPart" then
-                part.Transparency = 1
-                part.LocalTransparencyModifier = 1
-            elseif part:IsA("Decal") or part:IsA("Texture") then
-                part.Transparency = 1
-            end
-        end
+        -- Tạo Effect tia Laser lóe lên khi bấm bắn
+        local flash = Instance.new("PointLight")
+        flash.Color = Color3.fromRGB(50, 255, 150)
+        flash.Range = 25
+        flash.Brightness = 8
+        flash.Parent = handle
+        
+        task.delay(0.1, function()
+            flash:Destroy()
+        end)
+    end)
 
-        -- Gắn Mesh Matrixscope 3D
-        local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildOfClass("Part")
-        if handle and not handle:FindFirstChild("MatrixVisualPart") then
-            local fakePart = Instance.new("Part")
-            fakePart.Name = "MatrixVisualPart"
-            fakePart.Size = Vector3.new(1, 1, 1)
-            fakePart.CanCollide = false
-            
-            local mesh = Instance.new("SpecialMesh")
-            mesh.MeshType = Enum.MeshType.FileMesh
-            mesh.MeshId = MATRIX_MESH_ID
-            mesh.TextureId = MATRIX_TEXTURE_ID
-            mesh.Scale = Vector3.new(1, 1, 1)
-            mesh.Parent = fakePart
-            
-            local weld = Instance.new("Weld")
-            weld.Part0 = handle
-            weld.Part1 = fakePart
-            weld.Parent = fakePart
-            
-            fakePart.Parent = handle
-        end
-    end
+    newTool.Parent = backpack
 end
 
--- KÍCH HOẠT VÒNG LẶP RENDER
-fakeInventory()
-hookWinScreen()
-
-RunService.RenderStepped:Connect(function()
-    local char = LocalPlayer.Character
-    if char then
-        local tool = char:FindFirstChildOfClass("Tool")
-        if tool and tool.Name ~= "Knife" then
-            applyVisualModel(tool)
-        end
-    end
-end)
-
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(1)
-    fakeInventory()
-end)
+createMatrixscope()
